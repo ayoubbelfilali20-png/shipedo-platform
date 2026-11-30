@@ -11,7 +11,6 @@ type DeliveryAgent = {
   id: string
   name: string
   email: string
-  phone?: string
   status: string
   password: string
   notes?: string
@@ -37,7 +36,6 @@ export default function DeliveryAgentsPage() {
   // Form
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState(() => generatePassword())
   const [notes, setNotes] = useState('')
   const [created, setCreated] = useState<DeliveryAgent | null>(null)
@@ -65,7 +63,6 @@ export default function DeliveryAgentsPage() {
         body: JSON.stringify({
           name: name.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim() || null,
           password,
           notes: notes.trim() || null,
           country: country === 'ALL' ? 'KE' : country,
@@ -75,7 +72,7 @@ export default function DeliveryAgentsPage() {
       if (result.ok && result.agent) {
         setAgents(prev => [result.agent as DeliveryAgent, ...prev])
         setCreated(result.agent as DeliveryAgent)
-        setName(''); setEmail(''); setPhone(''); setNotes(''); setPassword(generatePassword())
+        setName(''); setEmail(''); setNotes(''); setPassword(generatePassword())
         setShowAdd(false)
       }
     } catch {}
