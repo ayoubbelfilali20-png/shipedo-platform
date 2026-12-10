@@ -82,3 +82,36 @@ export function stockNumbers(p: { stock?: number | null; out_qty?: number | null
   const available = inStock - reserved
   return { inStock, out, total: inStock + out, reserved, available, short: available < 0 ? -available : 0 }
 }
+
+/**
+ * Which countries each product has been brought to: a product_stock row exists
+ * for (product, country) once an expedition is received there, the admin sets
+ * stock there, or an order ships there. A product only shows in a country after
+ * that — until then it stays hidden there.
+ */
+export async function productCountries(productIds?: string[]): Promise<Map<string, Set<string>>> {
+  let q = supabase.from('product_stock').select('product_id, country')
+  if (productIds && productIds.length > 0) q = q.in('product_id', productIds)
+  const { data } = await q
+  const map = new Map<string, Set<string>>()
+  ;(data || []).forEach((r: any) => {
+    if (!map.has(r.product_id)) map.set(r.product_id, new Set())
+    map.get(r.product_id)!.add(r.country)
+  })
+  return map
+}
+
+/**
+ * true when the product is in this country. With includeNew, a product that has
+ * not been brought to any country yet also counts (so its owner still sees it).
+ */
+export function isInCountry(map: Map<string, Set<string>>, productId: string, country: string, includeNew = false) {
+  const set = map.get(productId)
+  if (!set || set.size === 0) return includeNew
+  return set.has(country)
+}
+
+/** Normalised product name, for duplicate checks */
+export function normProductName(name: string) {
+  return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+}

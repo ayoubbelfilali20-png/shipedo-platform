@@ -11,7 +11,7 @@ import {
   Search, Plus, Package, ShoppingBag, TrendingUp,
   AlertTriangle, XCircle, Eye, X, Filter, Pencil, Check, LayoutGrid, Table2, Save,
 } from 'lucide-react'
-import { stockNumbers } from '@/lib/stock'
+import { stockNumbers, productCountries, isInCountry } from '@/lib/stock'
 import Link from 'next/link'
 
 const statusConfig: Record<ProductStatus, { label: string; color: string; bg: string; dot: string }> = {
@@ -61,6 +61,7 @@ export default function ProductsPage() {
   const [savingQty, setSavingQty] = useState(false)
   const [sellerMap, setSellerMap] = useState<Record<string, string>>({})
   const [filterSeller, setFilterSeller] = useState<string>('all')
+  const [showNotInCountry, setShowNotInCountry] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -74,10 +75,12 @@ export default function ProductsPage() {
       const stockCountry = country !== 'ALL' ? country : 'KE'
       if (prods.length > 0) {
         const ids = prods.map((p: any) => p.id)
-        const [{ data: stockRows }, { data: summary }] = await Promise.all([
+        const [{ data: stockRows }, { data: summary }, countriesMap] = await Promise.all([
           supabase.from('product_stock').select('product_id, stock, defective_quantity').in('product_id', ids).eq('country', stockCountry),
           supabase.rpc('product_stock_summary', { p_country: stockCountry }),
+          productCountries(ids),
         ])
+        prods.forEach((p: any) => { p.inCountry = country === 'ALL' || isInCountry(countriesMap, p.id, stockCountry, true) })
         const stockMap = new Map((stockRows || []).map((r: any) => [r.product_id, r]))
         const sumMap = new Map(((summary as any[]) || []).map((r: any) => [r.product_id, r]))
         prods.forEach((p: any) => {
@@ -147,7 +150,7 @@ export default function ProductsPage() {
         { product_id: id, country, ...patch }, { onConflict: 'product_id,country' })
       if (!error) {
         done.push(id)
-        setProducts(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x))
+        setProducts(prev => prev.map(x => x.id === id ? { ...x, ...patch, inCountry: true } : x))
       }
     }
     setCountEdits(prev => { const n = { ...prev }; done.forEach(id => delete n[id]); return n })
@@ -160,11 +163,12 @@ export default function ProductsPage() {
     const matchSearch = (p.name || '').toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || (p.sellerName || '').toLowerCase().includes(q)
     const matchStatus = statusFilter === 'all' || p.status === statusFilter || (statusFilter === 'short' && stockNumbers(p).short > 0)
     const matchSeller = filterSeller === 'all' || p.seller_id === filterSeller
-    return matchSearch && matchStatus && matchSeller
+    const matchCountry = p.inCountry !== false || (showNotInCountry && isAdmin)
+    return matchSearch && matchStatus && matchSeller && matchCountry
   })
 
   const stats = {
-    total: products.length,
+    total: products.filter(p => p.inCountry !== false).length,
     active: products.filter(p => p.status === 'active').length,
     lowStock: products.filter(p => p.status === 'low_stock').length,
     outOfStock: products.filter(p => p.status === 'out_of_stock').length,
@@ -277,6 +281,10 @@ export default function ProductsPage() {
                 <p className="text-sm font-bold text-[#1a1c3a]">Stock Count · {country === 'ALL' ? 'choose a country' : country === 'TZ' ? '🇹🇿 Tanzania' : '🇰🇪 Kenya'}</p>
                 <p className="text-[11px] text-gray-400">Type how many pieces are on the shelf for each product, then save. Shipped orders are counted apart.</p>
               </div>
+              <label className="ml-auto flex items-center gap-1.5 text-[11px] font-semibold text-gray-500 cursor-pointer">
+                <input type="checkbox" checked={showNotInCountry} onChange={e => setShowNotInCountry(e.target.checked)} />
+                Show products not yet in this country
+              </label>
               <button
                 onClick={() => saveCountRows(changedIds)}
                 disabled={!canEditStock || changedIds.length === 0}
@@ -315,6 +323,9 @@ export default function ProductsPage() {
                         <td className="px-4 py-2">
                           <p className="font-bold text-[#1a1c3a] truncate max-w-[220px]">{product.name}</p>
                           <p className="text-[10px] text-gray-400">{product.sku}</p>
+                          {product.inCountry === false && (
+                            <p className="text-[10px] font-semibold text-amber-600">Not in this country yet — saving stock adds it</p>
+                          )}
                         </td>
                         <td className="px-3 py-2 text-gray-500 truncate max-w-[140px]">{product.sellerName}</td>
                         <td className="px-3 py-2 text-center">

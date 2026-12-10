@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, ReactNode, DragEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
+import { normProductName } from '@/lib/stock'
 import {
   ArrowLeft, Save, Image as ImageIcon, UploadCloud, X,
 } from 'lucide-react'
@@ -82,6 +83,18 @@ export default function SellerNewProductPage() {
         if (u.role === 'seller') sellerId = u.id
       }
     } catch {}
+
+    // Every product exists once: block a second product with the same name or SKU
+    if (sellerId) {
+      const { data: mine } = await supabase.from('products').select('name, sku').eq('seller_id', sellerId)
+      const dupName = (mine || []).find((p: any) => normProductName(p.name) === normProductName(name))
+      const dupSku = sku.trim() ? (mine || []).find((p: any) => (p.sku || '').trim().toLowerCase() === sku.trim().toLowerCase()) : null
+      if (dupName || dupSku) {
+        setErrors({ name: dupName ? `"${dupName.name}" already exists — use the existing product` : `SKU ${dupSku!.sku} already exists` })
+        setSaving(false)
+        return
+      }
+    }
 
     const { error } = await supabase.from('products').insert({
       name,

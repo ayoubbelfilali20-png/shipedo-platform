@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
+import { productCountries, isInCountry } from '@/lib/stock'
 import { getOrderFlags } from '@/lib/orderFlags'
 import {
   User, ArrowLeft, Save, CheckCircle,
@@ -257,16 +258,19 @@ export default function SellerNewOrderPage() {
 
   useEffect(() => {
     let sellerId: string | null = null
+    let sellerCountry = 'KE'
     try {
       const stored = localStorage.getItem('shipedo_seller')
       if (stored) {
         const u = JSON.parse(stored)
-        if (u.role === 'seller') sellerId = u.id
+        if (u.role === 'seller') { sellerId = u.id; if (u.country) sellerCountry = u.country }
       }
     } catch {}
     if (!sellerId) return
-    supabase.from('products').select('id, name, sku, origin, selling_price, stock, image_url, description, status').eq('seller_id', sellerId).then(({ data }) => {
-      setSellerProducts((data || []) as SellerProduct[])
+    supabase.from('products').select('id, name, sku, origin, selling_price, stock, image_url, description, status').eq('seller_id', sellerId).then(async ({ data }) => {
+      const prods = (data || []) as SellerProduct[]
+      const map = await productCountries(prods.map(p => p.id))
+      setSellerProducts(prods.filter(p => isInCountry(map, p.id, sellerCountry)))
     })
   }, [])
 

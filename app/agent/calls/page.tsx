@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
+import { productCountries, isInCountry } from '@/lib/stock'
 import { cn } from '@/lib/utils'
 import { detectDuplicates } from '@/lib/detectDuplicates'
 import {
@@ -235,9 +236,11 @@ export default function AgentCallsPage() {
     if (order.seller_id) {
       supabase.from('products').select('id, name, sku, selling_price, stock, image_url')
         .eq('seller_id', order.seller_id).eq('status', 'active')
-        .then(({ data }) => {
+        .then(async ({ data }) => {
           const prods = (data || []) as any[]
-          setSellerProducts(prods)
+          // Only products the seller has in this order's country can be added
+          const map = await productCountries(prods.map((p: any) => p.id))
+          setSellerProducts(prods.filter((p: any) => isInCountry(map, p.id, (order as any).country || 'KE')))
           // Enrich items missing image_url
           const imgMap = new Map(prods.map((p: any) => [p.id, p.image_url]))
           setEditItems(prev => prev.map(it => it.product_id && !it.image_url && imgMap.has(it.product_id)

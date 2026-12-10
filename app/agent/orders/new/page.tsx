@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { productCountries, isInCountry } from '@/lib/stock'
 import {
   ArrowLeft, Save, CheckCircle, Plus, Trash2, ChevronDown,
   Package, Search, X, User, ShoppingCart, Store, Copy, Check,
@@ -87,8 +88,12 @@ export default function AgentNewOrderPage() {
     supabase.from('products').select('id, name, sku, selling_price, stock, image_url')
       .eq('seller_id', selectedSeller.id)
       .eq('status', 'active')
-      .then(({ data }) => setProducts((data || []) as Product[]))
-  }, [selectedSeller?.id])
+      .then(async ({ data }) => {
+        const prods = (data || []) as Product[]
+        const map = await productCountries(prods.map(p => p.id))
+        setProducts(prods.filter(p => isInCountry(map, p.id, agentCountry)))
+      })
+  }, [selectedSeller?.id, agentCountry])
 
   const total = rows.reduce((a, r) => a + r.unitPrice * r.quantity, 0)
 

@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { useT, type TKey } from '@/lib/i18n'
 import { getCountry } from '@/lib/countries'
-import { stockNumbers } from '@/lib/stock'
+import { stockNumbers, productCountries, isInCountry } from '@/lib/stock'
 
 const statusFilters: { value: ProductStatus | 'all'; labelKey: TKey }[] = [
   { value: 'all',          labelKey: 'prod_filter_all'      },
@@ -63,10 +63,15 @@ export default function SellerProductsPage() {
       const prods = data || []
       if (prods.length > 0) {
         const ids = prods.map(p => p.id)
-        const [{ data: stockRows }, { data: summary }] = await Promise.all([
+        const [{ data: stockRows }, { data: summary }, countriesMap] = await Promise.all([
           supabase.from('product_stock').select('product_id, stock, defective_quantity').in('product_id', ids).eq('country', country),
           supabase.rpc('product_stock_summary', { p_country: country }),
+          productCountries(ids),
         ])
+        // Hide products the seller has not brought to this country yet
+        for (let i = prods.length - 1; i >= 0; i--) {
+          if (!isInCountry(countriesMap, prods[i].id, country, true)) prods.splice(i, 1)
+        }
         const stockMap = new Map((stockRows || []).map((r: any) => [r.product_id, r]))
         const sumMap = new Map(((summary as any[]) || []).map((r: any) => [r.product_id, r]))
         prods.forEach((p: any) => {

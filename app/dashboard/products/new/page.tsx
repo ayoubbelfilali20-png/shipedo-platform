@@ -6,6 +6,7 @@ import Header from '@/components/dashboard/Header'
 import { ExpeditionOrigin } from '@/lib/types'
 import { supabase } from '@/lib/supabase'
 import { useCountry } from '@/lib/CountryContext'
+import { normProductName } from '@/lib/stock'
 import {
   Package, Plus, Trash2, ArrowLeft, Save,
   ChevronDown, DollarSign, Hash, Tag, Globe
@@ -46,6 +47,15 @@ export default function NewProductPage() {
     setSaving(true)
     setError('')
     const stockNum = parseInt(stock) || 0
+    // Every product exists once: block a second product with the same name or SKU
+    const { data: existing } = await supabase.from('products').select('name, sku')
+    const dupName = (existing || []).find((p: any) => normProductName(p.name) === normProductName(name))
+    const dupSku = (existing || []).find((p: any) => (p.sku || '').trim().toLowerCase() === sku.trim().toLowerCase())
+    if (dupName || dupSku) {
+      setError(dupName ? `"${dupName.name}" already exists — use the existing product and add stock to it` : `SKU ${dupSku!.sku} already exists`)
+      setSaving(false)
+      return
+    }
     const { data: insertData, error: err } = await supabase.from('products').insert({
       name,
       sku,
