@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { buildProductIndex, resolveItemProduct } from '@/lib/productMatch'
 import { pickAgentForOrder } from '@/lib/agentAssignment'
 import { sendOrderConfirmationMessage } from '@/lib/whatsapp'
 
@@ -84,15 +85,16 @@ export async function POST(req: NextRequest) {
   let productName: string = sku || 'Sheet item'
 
   if (sku) {
-    const { data: product } = await supabaseAdmin
+    // Match a registered product of this seller by SKU (tolerates "SKU: " prefix,
+    // case and spaces), falling back to the product name if the sheet sent one
+    const { data: sellerProducts } = await supabaseAdmin
       .from('products')
-      .select('id, name')
+      .select('id, name, sku')
       .eq('seller_id', seller.id)
-      .eq('sku', sku)
-      .maybeSingle()
+    const product = resolveItemProduct({ sku, name: sku }, buildProductIndex(sellerProducts || []))
     if (product) {
       productId = product.id
-      productName = product.name
+      productName = product.name.trim()
     }
   }
 

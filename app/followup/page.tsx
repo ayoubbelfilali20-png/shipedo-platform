@@ -8,6 +8,7 @@ import {
   MapPin, User, LogOut, Banknote, Send, StickyNote,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useProductIndex, productIdsByOrder, productOptionsFrom } from '@/lib/useProductIndex'
 import { getDateRange } from '@/lib/dateRange'
 import { getFollowup, clearUser } from '@/lib/auth'
 import { getCountry } from '@/lib/countries'
@@ -103,6 +104,7 @@ export default function FollowupPage() {
   const [customTo, setCustomTo] = useState('')
   const [search, setSearch] = useState('')
   const [filterProduct, setFilterProduct] = useState('all')
+  const { index: productIndex } = useProductIndex()
   const [filterCity, setFilterCity] = useState('all')
   const [citiesExpanded, setCitiesExpanded] = useState(false)
   const [groupByCity, setGroupByCity] = useState(false)
@@ -198,11 +200,9 @@ export default function FollowupPage() {
     }
   }
 
-  const productOptions = useMemo(() => {
-    const set = new Set<string>()
-    orders.forEach(o => (Array.isArray(o.items) ? o.items : []).forEach((it: any) => it?.name && set.add(it.name)))
-    return Array.from(set).sort()
-  }, [orders])
+  // Product filter: only registered products, matched by product id / SKU / name
+  const productsByOrder = useMemo(() => productIdsByOrder(orders, productIndex), [orders, productIndex])
+  const productOptions = useMemo(() => productOptionsFrom(productsByOrder, productIndex), [productsByOrder, productIndex])
 
   // Normalize messy city values to the canonical region city (TZ only)
   const cityOf = useCallback((o: OrderRow) => {
@@ -228,14 +228,14 @@ export default function FollowupPage() {
         if (to && t > to.getTime()) return false
       }
       if (filterCity !== 'all' && cityOf(o) !== filterCity) return false
-      if (filterProduct !== 'all' && !(Array.isArray(o.items) ? o.items : []).some((it: any) => it?.name === filterProduct)) return false
+      if (filterProduct !== 'all' && !productsByOrder.get(o.id)?.has(filterProduct)) return false
       if (q) {
         const hay = `${o.tracking_number} ${o.delivery_tracking || ''} ${o.customer_name} ${o.customer_phone} ${o.customer_city} ${o.customer_address}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
-  }, [orders, datePreset, customFrom, customTo, search, filterCity, filterProduct, cityOf])
+  }, [orders, datePreset, customFrom, customTo, search, filterCity, filterProduct, productsByOrder, cityOf])
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -549,7 +549,7 @@ export default function FollowupPage() {
             )}
           >
             <option value="all">All Products</option>
-            {productOptions.map(p => <option key={p} value={p}>{p}</option>)}
+            {productOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <select
             value={filterCity}

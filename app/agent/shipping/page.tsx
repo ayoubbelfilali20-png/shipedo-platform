@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { exportOrdersExcel } from '@/lib/exportExcel'
 import { cn } from '@/lib/utils'
+import { useProductIndex, productIdsByOrder, productOptionsFrom } from '@/lib/useProductIndex'
 import { detectDuplicates } from '@/lib/detectDuplicates'
 import { getCountry } from '@/lib/countries'
 import { KENYAN_CITIES, resolveCity } from '@/lib/kenyanCities'
@@ -142,6 +143,7 @@ export default function AgentShippingPage() {
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState<AllStatus | 'all'>('all')
   const [filterProduct, setFilterProduct] = useState<string>('all')
+  const { index: productIndex } = useProductIndex()
   const [filterCity, setFilterCity] = useState<string>('all')
   const [citiesExpanded, setCitiesExpanded] = useState(false)
   const [groupByCity, setGroupByCity] = useState(false)
@@ -281,20 +283,9 @@ export default function AgentShippingPage() {
     return m
   }, [orders, agentCountry])
 
-  const productOptions = useMemo(() => {
-    const set = new Map<string, string>()
-    const colors = /\s*(BLACK|WHITE|BLUE|RED|GREY|GRAY|GOLD|NAVY BLUE|NAVY|GREEN|PINK|SILVER|PURPLE|YELLOW|RED AND BLACK|RED AND WHITE|,\s*(BLACK|WHITE|BLUE|RED|GREY|GOLD))\s*$/i
-    orders.forEach(o => {
-      const items = Array.isArray(o.items) ? o.items : []
-      items.forEach((it: any) => {
-        const raw = (it.name || '').trim()
-        if (!raw) return
-        const base = raw.replace(colors, '').trim() || raw
-        set.set(base.toLowerCase(), base)
-      })
-    })
-    return Array.from(set.values()).sort()
-  }, [orders])
+  // Product filter: only registered products, matched by product id / SKU / name
+  const productsByOrder = useMemo(() => productIdsByOrder(orders, productIndex), [orders, productIndex])
+  const productOptions = useMemo(() => productOptionsFrom(productsByOrder, productIndex), [productsByOrder, productIndex])
 
   const cityOptions = useMemo(() => {
     const present = new Set<string>()
@@ -313,7 +304,6 @@ export default function AgentShippingPage() {
 
   const baseFiltered = useMemo(() => {
     const q = search.toLowerCase().trim()
-    const productLower = filterProduct.toLowerCase()
     return orders.filter(o => {
       const matchesSearch = !q ||
         o.tracking_number?.toLowerCase().includes(q) ||
@@ -326,15 +316,11 @@ export default function AgentShippingPage() {
       const statusDate = new Date(getStatusDate(o))
       if (dateFrom && statusDate < dateFrom) return false
       if (dateTo && statusDate > dateTo) return false
-      if (filterProduct !== 'all') {
-        if (!Array.isArray(o.items)) return false
-        const colorsRe = /\s*(BLACK|WHITE|BLUE|RED|GREY|GRAY|GOLD|NAVY BLUE|NAVY|GREEN|PINK|SILVER|PURPLE|YELLOW|RED AND BLACK|RED AND WHITE|,\s*(BLACK|WHITE|BLUE|RED|GREY|GOLD))\s*$/i
-        if (!o.items.some((it: any) => (it.name || '').replace(colorsRe, '').trim().toLowerCase() === productLower)) return false
-      }
+      if (filterProduct !== 'all' && !productsByOrder.get(o.id)?.has(filterProduct)) return false
       if (filterCity !== 'all' && cityByOrderId.get(o.id) !== filterCity) return false
       return true
     })
-  }, [orders, search, dateFrom, dateTo, filterProduct, filterCity, cityByOrderId])
+  }, [orders, search, dateFrom, dateTo, filterProduct, productsByOrder, filterCity, cityByOrderId])
 
   const duplicateMap = useMemo(() => detectDuplicates(orders), [orders])
 
@@ -364,7 +350,6 @@ export default function AgentShippingPage() {
   // City breakdown (uses base filter — respects date, product, search; ignores city/status)
   const cityBreakdown = useMemo(() => {
     const q = search.toLowerCase().trim()
-    const productLower = filterProduct.toLowerCase()
     const map = new Map<string, { total: number; delivered: number; shipped: number; pending: number; returned: number; amount: number }>()
     orders.forEach(o => {
       const matchesSearch = !q ||
@@ -378,11 +363,7 @@ export default function AgentShippingPage() {
       const statusDate = new Date(getStatusDate(o))
       if (dateFrom && statusDate < dateFrom) return
       if (dateTo && statusDate > dateTo) return
-      if (filterProduct !== 'all') {
-        if (!Array.isArray(o.items)) return
-        const colorsRe2 = /\s*(BLACK|WHITE|BLUE|RED|GREY|GRAY|GOLD|NAVY BLUE|NAVY|GREEN|PINK|SILVER|PURPLE|YELLOW|RED AND BLACK|RED AND WHITE|,\s*(BLACK|WHITE|BLUE|RED|GREY|GOLD))\s*$/i
-        if (!o.items.some((it: any) => (it.name || '').replace(colorsRe2, '').trim().toLowerCase() === productLower)) return
-      }
+      if (filterProduct !== 'all' && !productsByOrder.get(o.id)?.has(filterProduct)) return
       const c = cityByOrderId.get(o.id)
       if (!c) return
       const cur = map.get(c) || { total: 0, delivered: 0, shipped: 0, pending: 0, returned: 0, amount: 0 }
@@ -397,7 +378,7 @@ export default function AgentShippingPage() {
     return Array.from(map.entries())
       .map(([city, stats]) => ({ city, ...stats }))
       .sort((a, b) => b.total - a.total)
-  }, [orders, search, dateFrom, dateTo, filterProduct, cityByOrderId])
+  }, [orders, search, dateFrom, dateTo, filterProduct, productsByOrder, cityByOrderId])
 
   const changeStatus = async (orderId: string, newStatus: string, deliveryTracking?: string) => {
     if ((newStatus === 'shipped_to_agent' || newStatus === 'shipped') && deliveryTracking === undefined) {
@@ -799,7 +780,7 @@ export default function AgentShippingPage() {
             )}
           >
             <option value="all">All Products</option>
-            {productOptions.map(p => <option key={p} value={p}>{p}</option>)}
+            {productOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
 
           <select

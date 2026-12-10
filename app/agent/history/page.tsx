@@ -290,19 +290,12 @@ export default function AgentHistoryPage() {
   const updateItemQty = (idx: number, qty: number) => {
     setEditItems(prev => prev.map((it, i) => i === idx ? { ...it, quantity: Math.max(1, qty) } : it)); setItemsChanged(true)
   }
-  const updateItemName = (idx: number, name: string) => {
-    setEditItems(prev => prev.map((it, i) => i === idx ? { ...it, name } : it)); setItemsChanged(true)
-  }
   const removeItem = (idx: number) => {
     setEditItems(prev => prev.filter((_, i) => i !== idx)); setItemsChanged(true)
   }
   const addSellerProduct = (p: any) => {
     setEditItems(prev => [...prev, { _id: `${Date.now()}`, product_id: p.id, name: p.name, sku: p.sku || '', image_url: p.image_url || '', quantity: 1, unit_price: p.selling_price || 0 }])
     setItemsChanged(true); setShowProductPicker(false); setProductSearch('')
-  }
-  const addCustomItem = () => {
-    setEditItems(prev => [...prev, { _id: `${Date.now()}`, product_id: null, name: '', sku: '', quantity: 1, unit_price: 0 }])
-    setItemsChanged(true)
   }
   const editItemsTotal = editItems.reduce((a: number, it: any) => a + (Number(it.unit_price) || 0) * (Number(it.quantity) || 0), 0)
   const saveItems = async () => {
@@ -721,10 +714,6 @@ export default function AgentHistoryPage() {
                                   <Plus size={9} /> Catalog
                                 </button>
                               )}
-                              <button onClick={addCustomItem}
-                                className="flex items-center gap-1 px-2 py-1 bg-blue-500 hover:bg-blue-600 text-white text-[10px] font-bold rounded-lg transition-all">
-                                <Plus size={9} /> Custom
-                              </button>
                               <button onClick={cancelEditItems}
                                 className="px-2 py-1 bg-gray-200 hover:bg-gray-300 text-gray-600 text-[10px] font-bold rounded-lg transition-all">
                                 Cancel
@@ -743,9 +732,10 @@ export default function AgentHistoryPage() {
                                 {it.product_id ? (
                                   <p className="text-xs font-bold text-[#1a1c3a] truncate">{it.name}</p>
                                 ) : (
-                                  <input value={it.name} onChange={e => updateItemName(idx, e.target.value)}
-                                    placeholder="Product name..."
-                                    className="w-full text-xs font-bold text-[#1a1c3a] bg-transparent border-b border-dashed border-gray-300 focus:outline-none focus:border-[#f4991a] pb-0.5" />
+                                  <>
+                                    <p className="text-xs font-bold text-[#1a1c3a] truncate">{it.name || '—'}</p>
+                                    <p className="text-[9px] font-semibold text-amber-600">Not a registered product — remove it and add the right one from catalog</p>
+                                  </>
                                 )}
                                 {it.sku && <p className="text-[9px] text-gray-400 font-mono mt-0.5">{it.sku}</p>}
                               </div>
