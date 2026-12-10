@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
+import { useCountry } from '@/lib/CountryContext'
 import { incrementStockForOrderItems } from '@/lib/stock'
 import {
   Search, RotateCcw, Package, CheckCircle, X, AlertCircle,
@@ -41,18 +42,21 @@ export default function ReturnsPage() {
   // Return queue — blue sidebar
   const [returnQueue, setReturnQueue] = useState<Set<string>>(new Set())
 
+  const { country } = useCountry()
+
   useEffect(() => {
-    supabase
+    let q = supabase
       .from('orders')
       .select('id, tracking_number, customer_name, customer_phone, customer_city, customer_address, items, total_amount, original_total, status, payment_method, returned_at, created_at, seller_id, notes')
       .eq('status', 'returned')
-      .order('returned_at', { ascending: false })
+    if (country !== 'ALL') q = q.eq('country', country)
+    q.order('returned_at', { ascending: false })
       .limit(100)
       .then(({ data }) => {
         setReturnedOrders((data || []) as OrderRow[])
         setLoadingHistory(false)
       })
-  }, [])
+  }, [country])
 
   const searchOrder = async () => {
     const q = search.trim()
@@ -64,9 +68,10 @@ export default function ReturnsPage() {
 
     const { data } = await supabase
       .from('orders')
-      .select('id, tracking_number, customer_name, customer_phone, customer_city, customer_address, items, total_amount, original_total, status, payment_method, returned_at, created_at, seller_id')
+      .select('id, tracking_number, customer_name, customer_phone, customer_city, customer_address, items, total_amount, original_total, status, payment_method, returned_at, created_at, seller_id, country')
       .eq('tracking_number', q)
       .limit(1)
+    if (data?.[0] && country !== 'ALL' && ((data[0] as any).country || 'KE') !== country) data.length = 0
 
     const order = (data?.[0] as OrderRow) || null
 

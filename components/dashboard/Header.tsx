@@ -16,7 +16,7 @@ function StaffFlag({ role }: { role: string }) {
   const [name, setName] = useState('')
   useEffect(() => {
     try {
-      const key = role === 'agent' ? 'shipedo_agent' : role === 'delivery' ? 'shipedo_delivery' : 'shipedo_storage'
+      const key = role === 'agent' ? 'shipedo_agent' : role === 'delivery' ? 'shipedo_delivery' : role === 'teamleader' ? 'shipedo_teamleader' : 'shipedo_storage'
       const u = JSON.parse(localStorage.getItem(key) || '{}')
       const code = u.country || 'KE'
       const c = COUNTRIES[code as keyof typeof COUNTRIES]
@@ -319,8 +319,8 @@ export default function Header({ title, subtitle, action, onMenuToggle, role: ro
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Country switcher: admin/teamleader can switch; staff see static flag */}
-          {(role === 'admin' || role === 'teamleader') ? (
+          {/* Country switcher: only admin can switch; team leaders and staff see their own country's flag */}
+          {role === 'admin' ? (
             <CountrySwitcher />
           ) : (
             <StaffFlag role={role} />

@@ -24,16 +24,28 @@ export function useCountry() {
 export function CountryProvider({ children }: { children: ReactNode }) {
   const [country, setCountryState] = useState<CountryFilter>('KE')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [lockedCountry, setLockedCountry] = useState<CountryCode | null>(null)
 
   useEffect(() => {
     try {
       const admin = localStorage.getItem('shipedo_admin')
       const tl = localStorage.getItem('shipedo_teamleader')
-      if (admin || tl) {
+      if (admin) {
         setIsAdmin(true)
         const saved = localStorage.getItem('shipedo_country')
         if (saved === 'KE' || saved === 'TZ' || saved === 'ALL') {
           setCountryState(saved)
+        }
+      } else if (tl) {
+        // Team leaders are locked to the country of their own account
+        try {
+          const parsed = JSON.parse(tl)
+          const own = parsed.country === 'TZ' ? 'TZ' : 'KE'
+          setCountryState(own)
+          setLockedCountry(own)
+        } catch {
+          setCountryState('KE')
+          setLockedCountry('KE')
         }
       } else {
         const seller = localStorage.getItem('shipedo_seller')
@@ -52,6 +64,7 @@ export function CountryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setCountry = (c: CountryFilter) => {
+    if (lockedCountry) return
     setCountryState(c)
     try { localStorage.setItem('shipedo_country', c) } catch {}
   }

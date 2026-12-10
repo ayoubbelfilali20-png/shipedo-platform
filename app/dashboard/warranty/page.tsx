@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
+import { useCountry } from '@/lib/CountryContext'
 import {
   Plus, Search, FileText, Printer, X, Calendar, Shield,
 } from 'lucide-react'
@@ -140,6 +141,7 @@ export default function WarrantyPage() {
   const [warrantyStart, setWarrantyStart] = useState(() => toDD(new Date()))
   const [warrantyEnd, setWarrantyEnd] = useState(() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return toDD(d) })
   const searchTimeout = useRef<any>(null)
+  const { country } = useCountry()
 
   useEffect(() => {
     fetch('/api/admin/warranty').then(r => r.json())
@@ -154,10 +156,12 @@ export default function WarrantyPage() {
     searchTimeout.current = setTimeout(async () => {
       setSearching(true)
       const s = q.trim()
-      const { data } = await supabase.from('orders')
+      let oq = supabase.from('orders')
         .select('id, tracking_number, customer_name, customer_phone, items, total_amount')
         .or(`customer_name.ilike.%${s}%,customer_phone.ilike.%${s}%,tracking_number.ilike.%${s}%`)
         .in('status', ['confirmed', 'prepared', 'shipped_to_agent', 'shipped', 'delivered'])
+      if (country !== 'ALL') oq = oq.eq('country', country)
+      const { data } = await oq
         .order('created_at', { ascending: false })
         .limit(10)
       setOrderResults((data || []) as OrderMatch[])

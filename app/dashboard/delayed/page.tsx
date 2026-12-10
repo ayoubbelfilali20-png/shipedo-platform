@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from 'react'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
+import { useCountry } from '@/lib/CountryContext'
 import {
   Search, Clock, AlertTriangle, Phone, MapPin, Package,
   X, Calendar, Truck, MessageSquare,
@@ -49,17 +50,19 @@ export default function DelayedOrdersPage() {
   const [search, setSearch] = useState('')
   const [agentMap, setAgentMap] = useState<Record<string, string>>({})
   const [minDays, setMinDays] = useState(7)
+  const { country } = useCountry()
 
   useEffect(() => {
+    let q = supabase.from('orders')
+      .select('id, tracking_number, delivery_tracking, customer_name, customer_phone, customer_city, customer_address, items, total_amount, status, payment_method, notes, shipped_to_agent_at, assigned_agent_id')
+      .eq('status', 'shipped_to_agent')
+      .not('shipped_to_agent_at', 'is', null)
+      .lte('shipped_to_agent_at', new Date(Date.now() - 7 * 86400000).toISOString())
+    if (country !== 'ALL') q = q.eq('country', country)
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - 90)
     Promise.all([
-      supabase.from('orders')
-        .select('id, tracking_number, delivery_tracking, customer_name, customer_phone, customer_city, customer_address, items, total_amount, status, payment_method, notes, shipped_to_agent_at, assigned_agent_id')
-        .eq('status', 'shipped_to_agent')
-        .not('shipped_to_agent_at', 'is', null)
-        .lte('shipped_to_agent_at', new Date(Date.now() - 7 * 86400000).toISOString())
-        .order('shipped_to_agent_at', { ascending: true })
+      q.order('shipped_to_agent_at', { ascending: true })
         .limit(1000),
       supabase.from('agents').select('id, name'),
     ]).then(([ordersRes, agentsRes]) => {
@@ -69,7 +72,7 @@ export default function DelayedOrdersPage() {
       setAgentMap(map)
       setLoading(false)
     })
-  }, [])
+  }, [country])
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
