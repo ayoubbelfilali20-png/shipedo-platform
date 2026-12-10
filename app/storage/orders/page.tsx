@@ -3,7 +3,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getDateRange } from '@/lib/dateRange'
-import { incrementStockForOrderItems } from '@/lib/stock'
 import { printOrderLabels, type PrintLabelProps } from '@/components/PrintLabel'
 import {
   Search, Truck, CheckCircle, RotateCcw, Package, Phone, MapPin,
@@ -190,11 +189,6 @@ export default function StorageOrdersPage() {
 
     setProcessing(orderId)
 
-    if (newStatus === 'returned') {
-      const order = orders.find(o => o.id === orderId)
-      if (order) await incrementStockForOrderItems(order.items, (order as any).country || 'KE')
-    }
-
     const existing = orders.find(o => o.id === orderId)
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
@@ -217,7 +211,6 @@ export default function StorageOrdersPage() {
     const order = orders.find(o => o.id === orderId)
     if (!order) return
     setProcessing(orderId)
-    await incrementStockForOrderItems(order.items, (order as any).country || 'KE')
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

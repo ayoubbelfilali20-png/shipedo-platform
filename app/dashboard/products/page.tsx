@@ -11,6 +11,7 @@ import {
   Search, Plus, Package, ShoppingBag, TrendingUp,
   AlertTriangle, XCircle, Eye, X, Filter, Pencil, Check,
 } from 'lucide-react'
+import { stockNumbers } from '@/lib/stock'
 import Link from 'next/link'
 
 const statusConfig: Record<ProductStatus, { label: string; color: string; bg: string; dot: string }> = {
@@ -46,11 +47,11 @@ export default function ProductsPage() {
   const router = useRouter()
   const { country } = useCountry()
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<ProductStatus | 'all'>('all')
+  const [statusFilter, setStatusFilter] = useState<ProductStatus | 'all' | 'short'>('all')
   const [products, setProducts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [editProduct, setEditProduct] = useState<any>(null)
-  const [editQty, setEditQty] = useState({ stock: 0, total_quantity: 0, defective_quantity: 0 })
+  const [editQty, setEditQty] = useState({ stock: 0, defective_quantity: 0 })
   const [savingQty, setSavingQty] = useState(false)
   const [sellerMap, setSellerMap] = useState<Record<string, string>>({})
   const [filterSeller, setFilterSeller] = useState<string>('all')
@@ -67,14 +68,20 @@ export default function ProductsPage() {
       const stockCountry = country !== 'ALL' ? country : 'KE'
       if (prods.length > 0) {
         const ids = prods.map((p: any) => p.id)
-        const { data: stockRows } = await supabase.from('product_stock').select('product_id, stock, total_quantity, defective_quantity').in('product_id', ids).eq('country', stockCountry)
-        if (stockRows) {
-          const stockMap = new Map(stockRows.map((r: any) => [r.product_id, r]))
-          prods.forEach((p: any) => {
-            const s = stockMap.get(p.id)
-            if (s) { p.stock = s.stock; p.total_quantity = s.total_quantity; p.defective_quantity = s.defective_quantity }
-          })
-        }
+        const [{ data: stockRows }, { data: summary }] = await Promise.all([
+          supabase.from('product_stock').select('product_id, stock, defective_quantity').in('product_id', ids).eq('country', stockCountry),
+          supabase.rpc('product_stock_summary', { p_country: stockCountry }),
+        ])
+        const stockMap = new Map((stockRows || []).map((r: any) => [r.product_id, r]))
+        const sumMap = new Map(((summary as any[]) || []).map((r: any) => [r.product_id, r]))
+        prods.forEach((p: any) => {
+          const s: any = stockMap.get(p.id)
+          const m: any = sumMap.get(p.id)
+          p.stock = s?.stock ?? 0
+          p.defective_quantity = s?.defective_quantity ?? 0
+          p.out_qty = m?.out_qty ?? 0
+          p.reserved_qty = m?.reserved_qty ?? 0
+        })
       }
       setProducts(prods)
       setLoading(false)
@@ -85,7 +92,6 @@ export default function ProductsPage() {
     setEditProduct(p)
     setEditQty({
       stock: p.stock || 0,
-      total_quantity: p.total_quantity || p.stock || 0,
       defective_quantity: p.defective_quantity || 0,
     })
   }
@@ -96,7 +102,6 @@ export default function ProductsPage() {
     const stockCountry = country !== 'ALL' ? country : 'KE'
     const patch = {
       stock: Number(editQty.stock) || 0,
-      total_quantity: Number(editQty.total_quantity) || 0,
       defective_quantity: Number(editQty.defective_quantity) || 0,
     }
     const { error } = await supabase.from('product_stock').upsert({
@@ -114,7 +119,7 @@ export default function ProductsPage() {
   const filtered = products.filter(p => {
     const q = search.toLowerCase()
     const matchSearch = (p.name || '').toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || (p.sellerName || '').toLowerCase().includes(q)
-    const matchStatus = statusFilter === 'all' || p.status === statusFilter
+    const matchStatus = statusFilter === 'all' || p.status === statusFilter || (statusFilter === 'short' && stockNumbers(p).short > 0)
     const matchSeller = filterSeller === 'all' || p.seller_id === filterSeller
     return matchSearch && matchStatus && matchSeller
   })
@@ -124,6 +129,7 @@ export default function ProductsPage() {
     active: products.filter(p => p.status === 'active').length,
     lowStock: products.filter(p => p.status === 'low_stock').length,
     outOfStock: products.filter(p => p.status === 'out_of_stock').length,
+    short: products.filter(p => stockNumbers(p).short > 0).length,
   }
 
   return (
@@ -137,12 +143,13 @@ export default function ProductsPage() {
       <div className="px-6 pt-5 pb-6 space-y-4">
 
         {/* Stats row */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {[
             { label: 'Total Products', value: stats.total,      icon: ShoppingBag,    color: 'text-[#1a1c3a]',   bg: 'bg-[#1a1c3a]/8'   },
             { label: 'Active',         value: stats.active,     icon: TrendingUp,     color: 'text-emerald-600', bg: 'bg-emerald-50'    },
             { label: 'Low Stock',      value: stats.lowStock,   icon: AlertTriangle,  color: 'text-yellow-600',  bg: 'bg-yellow-50'     },
             { label: 'Out of Stock',   value: stats.outOfStock, icon: XCircle,        color: 'text-red-500',     bg: 'bg-red-50'        },
+            { label: 'Confirmed > Stock', value: stats.short, icon: AlertTriangle, color: 'text-red-600',     bg: 'bg-red-50'        },
           ].map(s => (
             <div key={s.label} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3">
               <div className={`w-10 h-10 rounded-xl ${s.bg} flex items-center justify-center flex-shrink-0`}>
@@ -173,7 +180,7 @@ export default function ProductsPage() {
             )}
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
-            {statusFilters.map(f => (
+            {[...statusFilters, { value: 'short' as const, label: 'Confirmed > Stock' }].map(f => (
               <button
                 key={f.value}
                 onClick={() => setStatusFilter(f.value)}
@@ -217,7 +224,7 @@ export default function ProductsPage() {
             {filtered.map(product => {
               const sellingPrice = product.selling_price || product.sellingPrice || 0
               const buyingPrice = product.buying_price || product.buyingPrice || 0
-              const stockQty = product.stock || 0
+              const sn = stockNumbers(product)
               const margin = sellingPrice > 0 ? ((sellingPrice - buyingPrice) / sellingPrice * 100).toFixed(0) : '0'
               return (
                 <div
@@ -252,21 +259,34 @@ export default function ProductsPage() {
                     </div>
                   </div>
 
-                  {/* Stock bar */}
-                  <div className="mb-3">
-                    <div className="flex justify-between text-xs text-gray-400 mb-1.5">
-                      <span>Stock: <span className="font-semibold text-[#1a1c3a]">{stockQty}</span> units</span>
+                  {/* Stock numbers */}
+                  <div className="mb-3 grid grid-cols-4 gap-1.5 text-center">
+                    <div className="bg-emerald-50 rounded-lg py-1.5" title="Pieces physically in the warehouse">
+                      <p className="text-sm font-bold text-emerald-700">{sn.inStock}</p>
+                      <p className="text-[9px] text-emerald-600 font-semibold leading-tight">In Stock</p>
                     </div>
-                    <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          product.status === 'out_of_stock' ? 'bg-red-400' :
-                          product.status === 'low_stock'    ? 'bg-yellow-400' : 'bg-emerald-400'
-                        }`}
-                        style={{ width: `${Math.min((stockQty / 100) * 100, 100)}%` }}
-                      />
+                    <div className="bg-purple-50 rounded-lg py-1.5" title="Shipped / sent to agent, not delivered yet">
+                      <p className="text-sm font-bold text-purple-700">{sn.out}</p>
+                      <p className="text-[9px] text-purple-600 font-semibold leading-tight">Shipped</p>
+                    </div>
+                    <div className="bg-[#1a1c3a]/5 rounded-lg py-1.5" title="In stock + shipped (not delivered yet)">
+                      <p className="text-sm font-bold text-[#1a1c3a]">{sn.total}</p>
+                      <p className="text-[9px] text-gray-500 font-semibold leading-tight">Total Qty</p>
+                    </div>
+                    <div className="bg-blue-50 rounded-lg py-1.5" title="Confirmed / prepared orders (last 30 days) waiting to ship">
+                      <p className="text-sm font-bold text-blue-700">{sn.reserved}</p>
+                      <p className="text-[9px] text-blue-600 font-semibold leading-tight">Confirmed</p>
                     </div>
                   </div>
+                  {sn.short > 0 ? (
+                    <div className="mb-3 flex items-center gap-1.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                      <AlertTriangle size={12} /> Confirmed {sn.short} more than stock (available = -{sn.short})
+                    </div>
+                  ) : (
+                    <div className="mb-3 text-[11px] font-semibold text-gray-500 bg-gray-50 rounded-lg px-2.5 py-1.5">
+                      Available after confirmed: <span className="font-bold text-emerald-700">{sn.available}</span>
+                    </div>
+                  )}
 
                   {/* Footer */}
                   <div className="flex items-center justify-between pt-3 border-t border-gray-50">
@@ -306,14 +326,13 @@ export default function ProductsPage() {
             </div>
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-semibold text-gray-500 mb-1 block">Quantity in Stock</label>
+                <label className="text-xs font-semibold text-gray-500 mb-1 block">Quantity in Stock (physical count in warehouse)</label>
                 <input type="number" value={editQty.stock} onChange={e => setEditQty({ ...editQty, stock: Number(e.target.value) })}
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-400" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-gray-500 mb-1 block">Total Quantity</label>
-                <input type="number" value={editQty.total_quantity} onChange={e => setEditQty({ ...editQty, total_quantity: Number(e.target.value) })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-blue-400" />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Count the pieces on the shelf. Shipped / sent-to-agent orders already left and are counted apart
+                  ({editProduct.out_qty || 0} now) — Total Qty = this + shipped.
+                </p>
               </div>
               <div>
                 <label className="text-xs font-semibold text-gray-500 mb-1 block">Quantity Defective</label>

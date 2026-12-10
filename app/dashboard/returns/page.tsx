@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import Header from '@/components/dashboard/Header'
 import { supabase } from '@/lib/supabase'
 import { useCountry } from '@/lib/CountryContext'
-import { incrementStockForOrderItems } from '@/lib/stock'
 import {
   Search, RotateCcw, Package, CheckCircle, X, AlertCircle,
   CheckSquare, Square, Printer,
@@ -99,9 +98,6 @@ export default function ReturnsPage() {
       body: JSON.stringify({ orderId: order.id, newStatus: 'returned' }),
     })
 
-    // 2. Restore stock
-    await incrementStockForOrderItems(order.items, (order as any).country || 'KE')
-
     // 3. Update local state
     const updated = { ...order, status: 'returned', returned_at: new Date().toISOString() }
     setReturnedOrders(prev => [updated, ...prev])
@@ -133,7 +129,6 @@ export default function ReturnsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderId: order.id, newStatus: 'returned' }),
       })
-      await incrementStockForOrderItems(order.items, (order as any).country || 'KE')
       count++
     }
 

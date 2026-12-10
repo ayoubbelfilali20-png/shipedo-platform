@@ -14,6 +14,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { useT, type TKey } from '@/lib/i18n'
 import { getCountry } from '@/lib/countries'
+import { stockNumbers } from '@/lib/stock'
 
 const statusFilters: { value: ProductStatus | 'all'; labelKey: TKey }[] = [
   { value: 'all',          labelKey: 'prod_filter_all'      },
@@ -62,15 +63,20 @@ export default function SellerProductsPage() {
       const prods = data || []
       if (prods.length > 0) {
         const ids = prods.map(p => p.id)
-        const { data: stockRows } = await supabase.from('product_stock').select('product_id, stock, total_quantity, defective_quantity').in('product_id', ids).eq('country', country)
-        if (stockRows) {
-          const stockMap = new Map(stockRows.map(r => [r.product_id, r]))
-          prods.forEach(p => {
-            const s = stockMap.get(p.id)
-            if (s) { p.stock = s.stock; p.total_quantity = s.total_quantity; p.defective_quantity = s.defective_quantity }
-            else { p.stock = 0; p.total_quantity = 0; p.defective_quantity = 0 }
-          })
-        }
+        const [{ data: stockRows }, { data: summary }] = await Promise.all([
+          supabase.from('product_stock').select('product_id, stock, defective_quantity').in('product_id', ids).eq('country', country),
+          supabase.rpc('product_stock_summary', { p_country: country }),
+        ])
+        const stockMap = new Map((stockRows || []).map((r: any) => [r.product_id, r]))
+        const sumMap = new Map(((summary as any[]) || []).map((r: any) => [r.product_id, r]))
+        prods.forEach((p: any) => {
+          const s: any = stockMap.get(p.id)
+          const m: any = sumMap.get(p.id)
+          p.stock = s?.stock ?? 0
+          p.defective_quantity = s?.defective_quantity ?? 0
+          p.out_qty = m?.out_qty ?? 0
+          p.reserved_qty = m?.reserved_qty ?? 0
+        })
       }
       setProducts(prods)
       setLoading(false)
@@ -288,8 +294,9 @@ export default function SellerProductsPage() {
                   </tr>
                 ) : (
                   pageRows.map(p => {
-                    const stockQty   = p.stock || 0
-                    const totalQty   = p.total_quantity ?? stockQty
+                    const sn         = stockNumbers(p as any)
+                    const stockQty   = sn.inStock
+                    const totalQty   = sn.total
                     const defective  = p.defective_quantity ?? 0
                     const sellingPrc = p.selling_price || 0
                     const discount   = p.discount_price ?? null
@@ -332,9 +339,15 @@ export default function SellerProductsPage() {
                             </span>
                             <div className="flex items-center gap-1.5 text-xs text-gray-600">
                               <Home size={12} className="text-gray-400" />
-                              <span className="text-base leading-none">🇰🇪</span>
+                              <span className="text-base leading-none">{getCountry(sellerCountry).flag}</span>
                               <span className="font-semibold">{stockQty}</span>
                             </div>
+                            <span className="text-[10px] text-blue-600 font-semibold mt-1">Confirmed: {sn.reserved}</span>
+                            {sn.short > 0 && (
+                              <span className="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-1.5 py-0.5 mt-1">
+                                Confirmed {sn.short} more than stock
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -346,9 +359,10 @@ export default function SellerProductsPage() {
                             </span>
                             <div className="flex items-center gap-1.5 text-xs text-gray-600">
                               <Home size={12} className="text-gray-400" />
-                              <span className="text-base leading-none">🇰🇪</span>
+                              <span className="text-base leading-none">{getCountry(sellerCountry).flag}</span>
                               <span className="font-semibold">{totalQty}</span>
                             </div>
+                            <span className="text-[10px] text-purple-600 font-semibold mt-1">Shipped: {sn.out}</span>
                           </div>
                         </td>
 
@@ -360,7 +374,7 @@ export default function SellerProductsPage() {
                             </span>
                             <div className="flex items-center gap-1.5 text-xs text-gray-600">
                               <Home size={12} className="text-gray-400" />
-                              <span className="text-base leading-none">🇰🇪</span>
+                              <span className="text-base leading-none">{getCountry(sellerCountry).flag}</span>
                               <span className="font-semibold">{defective}</span>
                             </div>
                           </div>

@@ -2,8 +2,6 @@
 
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
-import { decrementTotalQuantityForOrderItems } from '@/lib/stock'
-import { incrementStockForOrderItems } from '@/lib/stock'
 import { cn } from '@/lib/utils'
 import {
   Phone, CheckCircle, Search, X, TrendingUp, Package, Truck,
@@ -224,15 +222,6 @@ export default function AgentHistoryPage() {
 
   const changeStatus = async (orderId: string, newStatus: string) => {
     setBusy(orderId)
-
-    if (newStatus === 'delivered' || newStatus === 'delivered_by_agent' || newStatus === 'paid_by_agent') {
-      const order = orders.find(o => o.id === orderId)
-      if (order) await decrementTotalQuantityForOrderItems(order.items as any[], (order as any).country || 'KE')
-    }
-    if (newStatus === 'returned') {
-      const order = orders.find(o => o.id === orderId)
-      if (order) await incrementStockForOrderItems(order.items, (order as any).country || 'KE')
-    }
 
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',

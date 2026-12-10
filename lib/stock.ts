@@ -51,74 +51,8 @@ export async function receiveStock(opts: {
   }
 }
 
-/**
- * Decrement stock for each item in a confirmed order (per-country).
- */
-export async function decrementStockForOrderItems(items: any[], country = 'KE') {
-  if (!Array.isArray(items)) return
-  for (const it of items) {
-    const pid = it?.product_id
-    const qty = Number(it?.quantity) || 0
-    if (!pid || qty <= 0) continue
-    const { data: row } = await supabase
-      .from('product_stock')
-      .select('id, stock')
-      .eq('product_id', pid)
-      .eq('country', country)
-      .maybeSingle()
-    if (!row) continue
-    await supabase
-      .from('product_stock')
-      .update({ stock: Math.max(0, (row.stock || 0) - qty) })
-      .eq('id', row.id)
-  }
-}
-
-/**
- * Increment stock back when an order is returned (per-country).
- */
-export async function incrementStockForOrderItems(items: any[], country = 'KE') {
-  if (!Array.isArray(items)) return
-  for (const it of items) {
-    const pid = it?.product_id
-    const qty = Number(it?.quantity) || 0
-    if (!pid || qty <= 0) continue
-    const { data: row } = await supabase
-      .from('product_stock')
-      .select('id, stock')
-      .eq('product_id', pid)
-      .eq('country', country)
-      .maybeSingle()
-    if (!row) continue
-    await supabase
-      .from('product_stock')
-      .update({ stock: (row.stock || 0) + qty })
-      .eq('id', row.id)
-  }
-}
-
-/**
- * Decrement total_quantity for each item when delivered/paid (per-country).
- */
-export async function decrementTotalQuantityForOrderItems(items: any[], country = 'KE') {
-  if (!Array.isArray(items)) return
-  for (const it of items) {
-    const pid = it?.product_id
-    const qty = Number(it?.quantity) || 0
-    if (!pid || qty <= 0) continue
-    const { data: row } = await supabase
-      .from('product_stock')
-      .select('id, total_quantity')
-      .eq('product_id', pid)
-      .eq('country', country)
-      .maybeSingle()
-    if (!row) continue
-    await supabase
-      .from('product_stock')
-      .update({ total_quantity: Math.max(0, (row.total_quantity || 0) - qty) })
-      .eq('id', row.id)
-  }
-}
+// Order status changes move stock in the database (trigger orders_stock_sync,
+// migration 024) — never adjust stock for orders from the client.
 
 /**
  * Get stock for a product in a specific country.
@@ -131,4 +65,20 @@ export async function getProductStock(productId: string, country = 'KE') {
     .eq('country', country)
     .maybeSingle()
   return data || { stock: 0, total_quantity: 0, defective_quantity: 0 }
+}
+
+/**
+ * Stock figures for one product in one country.
+ *   inStock   pieces in the warehouse (product_stock.stock)
+ *   out       pieces shipped / sent to agent, not delivered yet
+ *   total     what we still own = inStock + out (delivered pieces are gone)
+ *   reserved  pieces in confirmed / prepared orders (last 30 days)
+ *   available inStock - reserved; short > 0 means more confirmed than stock
+ */
+export function stockNumbers(p: { stock?: number | null; out_qty?: number | null; reserved_qty?: number | null }) {
+  const inStock = Number(p.stock) || 0
+  const out = Number(p.out_qty) || 0
+  const reserved = Number(p.reserved_qty) || 0
+  const available = inStock - reserved
+  return { inStock, out, total: inStock + out, reserved, available, short: available < 0 ? -available : 0 }
 }

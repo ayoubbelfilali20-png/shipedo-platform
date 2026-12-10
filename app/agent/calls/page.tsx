@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
-import { decrementStockForOrderItems } from '@/lib/stock'
 import { cn } from '@/lib/utils'
 import { detectDuplicates } from '@/lib/detectDuplicates'
 import {
@@ -375,10 +374,6 @@ export default function AgentCallsPage() {
     let newStatus = 'pending'
     if (action === 'confirmed') newStatus = 'confirmed'
     else if (action === 'cancelled') newStatus = 'cancelled'
-
-    if (action === 'confirmed') {
-      await decrementStockForOrderItems(cleanItems as any[], order?.country || 'KE')
-    }
 
     if (action === 'cancelled') {
       const reasonFinal = cancelReason === 'Other' ? (cancelOther.trim() || 'Other') : cancelReason

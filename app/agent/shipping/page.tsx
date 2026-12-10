@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 import { getDateRange } from '@/lib/dateRange'
-import { incrementStockForOrderItems } from '@/lib/stock'
 import { printOrderLabels, type PrintLabelProps } from '@/components/PrintLabel'
 import {
   Search, Truck, CheckCircle, RotateCcw, Package, Phone,
@@ -409,11 +408,6 @@ export default function AgentShippingPage() {
     }
 
     setProcessing(orderId)
-
-    if (newStatus === 'returned') {
-      const order = orders.find(o => o.id === orderId)
-      if (order) await incrementStockForOrderItems(order.items, order.country || 'KE')
-    }
 
     const existing = orders.find(o => o.id === orderId)
     const res = await fetch('/api/orders/status', {

@@ -6,7 +6,6 @@ import { useCountry } from '@/lib/CountryContext'
 import { getDateRange } from '@/lib/dateRange'
 import { getCountry } from '@/lib/countries'
 import { supabase } from '@/lib/supabase'
-import { incrementStockForOrderItems } from '@/lib/stock'
 import { printOrderLabels, type PrintLabelProps } from '@/components/PrintLabel'
 import {
   Search, Truck, CheckCircle, RotateCcw, Package, Phone,
@@ -380,11 +379,6 @@ export default function AdminShippingPage() {
     }
 
     setProcessing(orderId)
-
-    if (newStatus === 'returned') {
-      const order = orders.find(o => o.id === orderId)
-      if (order) await incrementStockForOrderItems(order.items, order.country || 'KE')
-    }
 
     const existing = orders.find(o => o.id === orderId)
     const res = await fetch('/api/orders/status', {
