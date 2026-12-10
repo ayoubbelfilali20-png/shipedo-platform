@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Header from '@/components/dashboard/Header'
 import { ExpeditionOrigin } from '@/lib/types'
 import { supabase } from '@/lib/supabase'
+import { useCountry } from '@/lib/CountryContext'
 import {
   Package, Plus, Trash2, ArrowLeft, Save,
   ChevronDown, DollarSign, Hash, Tag, Globe
@@ -23,6 +24,7 @@ const categories = ['Electronics', 'Fashion', 'Beauty', 'Accessories', 'Home & K
 
 export default function NewProductPage() {
   const router = useRouter()
+  const { country, isAdmin } = useCountry()
   const [origin, setOrigin] = useState<ExpeditionOrigin>('China')
   const [category, setCategory] = useState('')
   const [name, setName] = useState('')
@@ -61,7 +63,11 @@ export default function NewProductPage() {
       setSaving(false)
       return
     }
-    alert('INSERT OK. Returned: ' + JSON.stringify(insertData))
+    const created = insertData?.[0]
+    if (created && isAdmin && country !== 'ALL' && stockNum > 0) {
+      await supabase.from('product_stock').upsert(
+        { product_id: created.id, country, stock: stockNum }, { onConflict: 'product_id,country' })
+    }
     setSaved(true)
     setTimeout(() => router.push('/dashboard/products'), 1000)
   }

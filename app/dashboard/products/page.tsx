@@ -9,7 +9,7 @@ import { formatDate } from '@/lib/utils'
 import { useCountry } from '@/lib/CountryContext'
 import {
   Search, Plus, Package, ShoppingBag, TrendingUp,
-  AlertTriangle, XCircle, Eye, X, Filter, Pencil, Check,
+  AlertTriangle, XCircle, Eye, X, Filter, Pencil, Check, LayoutGrid, Table2, Save,
 } from 'lucide-react'
 import { stockNumbers } from '@/lib/stock'
 import Link from 'next/link'
@@ -45,7 +45,13 @@ function StatusBadge({ status }: { status: ProductStatus }) {
 
 export default function ProductsPage() {
   const router = useRouter()
-  const { country } = useCountry()
+  const { country, isAdmin } = useCountry()
+  const [view, setView] = useState<'cards' | 'count'>('cards')
+  // Stock-count table: typed values per product, saved on demand
+  const [countEdits, setCountEdits] = useState<Record<string, { stock?: string; defective?: string }>>({})
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set())
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
+  const canEditStock = isAdmin && country !== 'ALL'
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<ProductStatus | 'all' | 'short'>('all')
   const [products, setProducts] = useState<any[]>([])
@@ -97,9 +103,9 @@ export default function ProductsPage() {
   }
 
   const saveQty = async () => {
-    if (!editProduct) return
+    if (!editProduct || !canEditStock) return
     setSavingQty(true)
-    const stockCountry = country !== 'ALL' ? country : 'KE'
+    const stockCountry = country
     const patch = {
       stock: Number(editQty.stock) || 0,
       defective_quantity: Number(editQty.defective_quantity) || 0,
@@ -114,6 +120,39 @@ export default function ProductsPage() {
     }
     setSavingQty(false)
     setEditProduct(null)
+  }
+
+  const changedIds = Object.keys(countEdits).filter(id => {
+    const e = countEdits[id]
+    const p = products.find(x => x.id === id)
+    if (!p) return false
+    return (e.stock !== undefined && e.stock !== '' && Number(e.stock) !== (p.stock || 0)) ||
+      (e.defective !== undefined && e.defective !== '' && Number(e.defective) !== (p.defective_quantity || 0))
+  })
+
+  const saveCountRows = async (ids: string[]) => {
+    if (!canEditStock || ids.length === 0) return
+    setSavingIds(prev => new Set([...prev, ...ids]))
+    const done: string[] = []
+    for (const id of ids) {
+      const p = products.find(x => x.id === id)
+      const e = countEdits[id] || {}
+      if (!p) continue
+      const patch = {
+        stock: e.stock !== undefined && e.stock !== '' ? Math.trunc(Number(e.stock)) : (p.stock || 0),
+        defective_quantity: e.defective !== undefined && e.defective !== '' ? Math.trunc(Number(e.defective)) : (p.defective_quantity || 0),
+      }
+      if (!Number.isFinite(patch.stock) || !Number.isFinite(patch.defective_quantity)) continue
+      const { error } = await supabase.from('product_stock').upsert(
+        { product_id: id, country, ...patch }, { onConflict: 'product_id,country' })
+      if (!error) {
+        done.push(id)
+        setProducts(prev => prev.map(x => x.id === id ? { ...x, ...patch } : x))
+      }
+    }
+    setCountEdits(prev => { const n = { ...prev }; done.forEach(id => delete n[id]); return n })
+    setSavingIds(prev => { const n = new Set(prev); ids.forEach(id => n.delete(id)); return n })
+    setSavedIds(prev => new Set([...prev, ...done]))
   }
 
   const filtered = products.filter(p => {
@@ -199,9 +238,21 @@ export default function ProductsPage() {
             <option value="all">All Sellers</option>
             {Object.entries(sellerMap).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
+          {isAdmin && (
+            <div className="ml-auto flex items-center bg-white border border-gray-200 rounded-xl p-0.5 shadow-sm">
+              <button onClick={() => setView('cards')}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold ${view === 'cards' ? 'bg-[#1a1c3a] text-white' : 'text-gray-500'}`}>
+                <LayoutGrid size={12} /> Cards
+              </button>
+              <button onClick={() => setView('count')}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold ${view === 'count' ? 'bg-[#1a1c3a] text-white' : 'text-gray-500'}`}>
+                <Table2 size={12} /> Stock Count
+              </button>
+            </div>
+          )}
           <Link
             href="/dashboard/products/new"
-            className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-[#f4991a] hover:bg-orange-500 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex-shrink-0"
+            className={`${isAdmin ? '' : 'ml-auto '}flex items-center gap-1.5 px-4 py-2 bg-[#f4991a] hover:bg-orange-500 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex-shrink-0`}
           >
             <Plus size={13} />
             New Product
@@ -218,6 +269,90 @@ export default function ProductsPage() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm py-20 flex flex-col items-center text-gray-400">
             <Package size={40} className="mb-3 opacity-30" />
             <p className="text-sm">No products found</p>
+          </div>
+        ) : view === 'count' && isAdmin ? (
+          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100 flex-wrap">
+              <div>
+                <p className="text-sm font-bold text-[#1a1c3a]">Stock Count · {country === 'ALL' ? 'choose a country' : country === 'TZ' ? '🇹🇿 Tanzania' : '🇰🇪 Kenya'}</p>
+                <p className="text-[11px] text-gray-400">Type how many pieces are on the shelf for each product, then save. Shipped orders are counted apart.</p>
+              </div>
+              <button
+                onClick={() => saveCountRows(changedIds)}
+                disabled={!canEditStock || changedIds.length === 0}
+                className="flex items-center gap-1.5 px-4 py-2 bg-[#f4991a] hover:bg-orange-500 disabled:opacity-40 text-white text-xs font-bold rounded-xl shadow-sm"
+              >
+                <Save size={13} /> Save all ({changedIds.length})
+              </button>
+            </div>
+            {country === 'ALL' && (
+              <p className="px-4 py-3 text-xs font-semibold text-amber-700 bg-amber-50 border-b border-amber-100">
+                Stock is per country — switch to Kenya or Tanzania at the top to edit.
+              </p>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-[10px] uppercase tracking-wide text-gray-400 border-b border-gray-100">
+                    <th className="px-4 py-2.5">Product</th>
+                    <th className="px-3 py-2.5">Seller</th>
+                    <th className="px-3 py-2.5 text-center">In Stock</th>
+                    <th className="px-3 py-2.5 text-center">Defective</th>
+                    <th className="px-3 py-2.5 text-center">Shipped</th>
+                    <th className="px-3 py-2.5 text-center">Total Qty</th>
+                    <th className="px-3 py-2.5 text-center">Confirmed</th>
+                    <th className="px-3 py-2.5"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map(product => {
+                    const e = countEdits[product.id] || {}
+                    const typedStock = e.stock !== undefined && e.stock !== '' ? Number(e.stock) : (product.stock || 0)
+                    const sn = stockNumbers({ ...product, stock: typedStock })
+                    const dirty = changedIds.includes(product.id)
+                    return (
+                      <tr key={product.id} className={`border-b border-gray-50 ${dirty ? 'bg-orange-50/50' : ''}`}>
+                        <td className="px-4 py-2">
+                          <p className="font-bold text-[#1a1c3a] truncate max-w-[220px]">{product.name}</p>
+                          <p className="text-[10px] text-gray-400">{product.sku}</p>
+                        </td>
+                        <td className="px-3 py-2 text-gray-500 truncate max-w-[140px]">{product.sellerName}</td>
+                        <td className="px-3 py-2 text-center">
+                          <input type="number" min={0} disabled={!canEditStock}
+                            value={e.stock ?? String(product.stock || 0)}
+                            onChange={ev => setCountEdits(prev => ({ ...prev, [product.id]: { ...prev[product.id], stock: ev.target.value } }))}
+                            onKeyDown={ev => { if (ev.key === 'Enter') saveCountRows([product.id]) }}
+                            className="w-20 px-2 py-1.5 border border-gray-200 rounded-lg text-center font-bold focus:outline-none focus:border-[#f4991a] disabled:bg-gray-50" />
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <input type="number" min={0} disabled={!canEditStock}
+                            value={e.defective ?? String(product.defective_quantity || 0)}
+                            onChange={ev => setCountEdits(prev => ({ ...prev, [product.id]: { ...prev[product.id], defective: ev.target.value } }))}
+                            onKeyDown={ev => { if (ev.key === 'Enter') saveCountRows([product.id]) }}
+                            className="w-16 px-2 py-1.5 border border-gray-200 rounded-lg text-center focus:outline-none focus:border-[#f4991a] disabled:bg-gray-50" />
+                        </td>
+                        <td className="px-3 py-2 text-center font-semibold text-purple-700">{sn.out}</td>
+                        <td className="px-3 py-2 text-center font-bold text-[#1a1c3a]">{sn.total}</td>
+                        <td className="px-3 py-2 text-center">
+                          <span className="font-semibold text-blue-700">{sn.reserved}</span>
+                          {sn.short > 0 && <span className="block text-[10px] font-bold text-red-600">-{sn.short} short</span>}
+                        </td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          {savingIds.has(product.id) ? (
+                            <span className="text-[10px] text-gray-400">Saving…</span>
+                          ) : dirty ? (
+                            <button onClick={() => saveCountRows([product.id])}
+                              className="px-2.5 py-1 bg-[#1a1c3a] text-white rounded-lg text-[10px] font-bold">Save</button>
+                          ) : savedIds.has(product.id) ? (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600"><Check size={11} /> Saved</span>
+                          ) : null}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -295,13 +430,13 @@ export default function ProductsPage() {
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-gray-400">{product.sellerName}</span>
-                      <button
+                      {canEditStock && <button
                         onClick={() => startEditQty(product)}
                         className="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 flex items-center justify-center text-blue-600 transition-all border border-blue-200"
                         title="Edit Quantity"
                       >
                         <Pencil size={12} />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 </div>
