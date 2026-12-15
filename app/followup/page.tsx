@@ -1,4 +1,5 @@
 'use client'
+import { canChangeStatus } from '@/lib/statusRules'
 
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
@@ -157,7 +158,7 @@ export default function FollowupPage() {
       const res = await fetch('/api/orders/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId, newStatus }),
+        body: JSON.stringify({ actor: 'followup', orderId, newStatus }),
       })
       const data = await res.json()
       if (data.ok) {
@@ -684,6 +685,16 @@ function StatusDropdown({ currentStatus, processing, onChangeStatus }: {
 }) {
   const [open, setOpen] = useState(false)
   const cfg = statusConfig[currentStatus] || statusConfig.shipped_to_agent
+  // Follow-up may only mark a Sent-to-agent order as Delivered by agent.
+  const options = FOLLOWUP_STATUSES.filter(s => canChangeStatus('followup', currentStatus, s) && s !== currentStatus)
+
+  if (options.length === 0) {
+    return (
+      <span className={cn('inline-flex items-center px-2.5 py-1.5 rounded-full border-2 text-[11px] font-semibold bg-white', cfg.color, cfg.border)}>
+        {cfg.label}
+      </span>
+    )
+  }
 
   return (
     <div className="relative">
@@ -702,7 +713,7 @@ function StatusDropdown({ currentStatus, processing, onChangeStatus }: {
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-20 py-1 min-w-[170px]">
-            {FOLLOWUP_STATUSES.map(s => {
+            {options.map(s => {
               const c = statusConfig[s]
               return (
                 <button

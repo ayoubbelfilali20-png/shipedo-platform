@@ -1,4 +1,5 @@
 'use client'
+import { dashboardActor } from '@/lib/statusRules'
 
 import { useEffect, useState } from 'react'
 import Header from '@/components/dashboard/Header'
@@ -95,7 +96,7 @@ export default function ReturnsPage() {
     await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: order.id, newStatus: 'returned' }),
+      body: JSON.stringify({ actor: dashboardActor(), orderId: order.id, newStatus: 'returned' }),
     })
 
     // 3. Update local state
@@ -127,7 +128,7 @@ export default function ReturnsPage() {
       await fetch('/api/orders/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: order.id, newStatus: 'returned' }),
+        body: JSON.stringify({ actor: dashboardActor(), orderId: order.id, newStatus: 'returned' }),
       })
       count++
     }

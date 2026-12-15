@@ -1,4 +1,5 @@
 'use client'
+import { dashboardActor } from '@/lib/statusRules'
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
@@ -89,7 +90,7 @@ export default function AdminOrderDetailPage() {
       await fetch('/api/orders/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: order.id, newStatus: status }),
+        body: JSON.stringify({ actor: dashboardActor(), orderId: order.id, newStatus: status }),
       })
     }
     await supabase.from('orders').update({
@@ -151,7 +152,7 @@ export default function AdminOrderDetailPage() {
             {order.status === 'confirmed' && (
               <button
                 onClick={async () => {
-                  await fetch('/api/orders/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: order.id, newStatus: 'prepared' }) })
+                  await fetch('/api/orders/status', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actor: dashboardActor(), orderId: order.id, newStatus: 'prepared' }) })
                   printOrderLabel({
                     tracking: order.tracking_number,
                     customerName: order.customer_name,

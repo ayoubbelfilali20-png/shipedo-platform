@@ -1,4 +1,5 @@
 'use client'
+import { statusLocked, LOCKED_MSG } from '@/lib/statusRules'
 
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -395,6 +396,7 @@ export default function AgentShippingPage() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        actor: 'agent',
         orderId,
         newStatus,
         deliveryTracking,
@@ -405,6 +407,7 @@ export default function AgentShippingPage() {
     if (result.ok && result.patch) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result.patch } : o))
     }
+    else if (result.error) alert(result.error)
     setProcessing(null)
   }
 
@@ -1080,6 +1083,14 @@ function StatusDropdown({ currentStatus, processing, onChangeStatus }: {
 }) {
   const [open, setOpen] = useState(false)
   const cfg = statusConfig[currentStatus] || statusConfig.confirmed
+
+  if (statusLocked('agent', currentStatus)) {
+    return (
+      <span title={LOCKED_MSG} className={cn('inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border-2 text-[11px] font-semibold bg-white', cfg.color, cfg.border)}>
+        {cfg.label} 🔒
+      </span>
+    )
+  }
 
   return (
     <div className="relative">

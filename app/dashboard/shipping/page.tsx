@@ -1,4 +1,5 @@
 'use client'
+import { dashboardActor } from '@/lib/statusRules'
 
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import Header from '@/components/dashboard/Header'
@@ -366,6 +367,7 @@ export default function AdminShippingPage() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        actor: dashboardActor(),
         orderId,
         newStatus,
         deliveryTracking,
@@ -376,6 +378,7 @@ export default function AdminShippingPage() {
     if (result.ok && result.patch) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result.patch } : o))
     }
+    else if (result.error) alert(result.error)
     setProcessing(null)
   }
 

@@ -1,4 +1,5 @@
 'use client'
+import { statusLocked, LOCKED_MSG } from '@/lib/statusRules'
 
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -227,12 +228,13 @@ export default function AgentHistoryPage() {
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, newStatus }),
+      body: JSON.stringify({ actor: 'agent', orderId, newStatus }),
     })
     const result = await res.json()
     if (result.ok && result.patch) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result.patch } : o))
     }
+    else if (result.error) alert(result.error)
     setBusy(null)
   }
 
@@ -876,6 +878,14 @@ function StatusDropdown({ currentStatus, processing, onChangeStatus }: {
       setPos({ top: r.top, left: r.right - 170 })
     }
     setOpen(v => !v)
+  }
+
+  if (statusLocked('agent', currentStatus)) {
+    return (
+      <span title={LOCKED_MSG} className={cn('inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border-2 text-[11px] font-semibold bg-white', cfg.color, cfg.border)}>
+        {cfg.label} 🔒
+      </span>
+    )
   }
 
   return (

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { canChangeStatus, LOCKED_MSG, STATUS_ACTORS, type StatusActor } from '@/lib/statusRules'
 
 export async function PATCH(req: NextRequest) {
   const body = await req.json()
@@ -7,6 +8,16 @@ export async function PATCH(req: NextRequest) {
 
   if (!orderId || !newStatus) {
     return NextResponse.json({ ok: false, error: 'Missing orderId or newStatus' }, { status: 400 })
+  }
+
+  const actor: StatusActor | null = STATUS_ACTORS.includes(body.actor) ? body.actor : null
+  const { data: current, error: curErr } = await supabaseAdmin
+    .from('orders').select('status').eq('id', orderId).single()
+  if (curErr || !current) {
+    return NextResponse.json({ ok: false, error: curErr?.message || 'Order not found' }, { status: 404 })
+  }
+  if (!canChangeStatus(actor, current.status, newStatus)) {
+    return NextResponse.json({ ok: false, error: LOCKED_MSG, status: current.status }, { status: 403 })
   }
 
   const nowIso = new Date().toISOString()

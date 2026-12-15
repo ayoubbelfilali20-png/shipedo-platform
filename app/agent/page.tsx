@@ -1,4 +1,5 @@
 'use client'
+import { statusLocked } from '@/lib/statusRules'
 
 import { useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
@@ -295,7 +296,7 @@ export default function AgentDashboard() {
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: o.id, newStatus: nextStatus }),
+      body: JSON.stringify({ actor: 'agent', orderId: o.id, newStatus: nextStatus }),
     })
     const result = await res.json()
     if (result.ok && result.patch) {
@@ -317,7 +318,7 @@ export default function AgentDashboard() {
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: o.id, newStatus: 'cancelled' }),
+      body: JSON.stringify({ actor: 'agent', orderId: o.id, newStatus: 'cancelled' }),
     })
     const result = await res.json()
     if (result.ok && result.patch) {
@@ -331,7 +332,7 @@ export default function AgentDashboard() {
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: o.id, newStatus: 'pending' }),
+      body: JSON.stringify({ actor: 'agent', orderId: o.id, newStatus: 'pending' }),
     })
     const result = await res.json()
     if (result.ok) {
@@ -680,14 +681,14 @@ export default function AgentDashboard() {
                           >
                             <MessageCircle size={12} />
                           </button>
-                          <button
+                          {!statusLocked('agent', o.status) && <button
                             disabled={busyId === o.id}
                             onClick={() => reopenForCall(o)}
                             title="Reopen & call again"
                             className="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-600 flex items-center justify-center disabled:opacity-50"
                           >
                             <RotateCcw size={11} />
-                          </button>
+                          </button>}
                           <button
                             onClick={() => openHistory(o)}
                             title="Call history"
@@ -695,7 +696,7 @@ export default function AgentDashboard() {
                           >
                             <Clock size={11} />
                           </button>
-                          {!isFinal && flow?.next && (
+                          {!isFinal && flow?.next && !statusLocked('agent', o.status) && (
                             <button
                               disabled={busyId === o.id}
                               onClick={() => advance(o)}
@@ -714,7 +715,7 @@ export default function AgentDashboard() {
                               Mark Paid
                             </button>
                           )}
-                          {!isFinal && (
+                          {!isFinal && !statusLocked('agent', o.status) && (
                             <button
                               disabled={busyId === o.id}
                               onClick={() => cancelOrder(o)}
@@ -796,12 +797,14 @@ export default function AgentDashboard() {
               ))}
             </div>
             <div className="px-5 py-3 border-t border-gray-100 flex justify-between gap-2">
+{!statusLocked('agent', historyOrder.status) ? (
               <button
                 onClick={() => { reopenForCall(historyOrder); setHistoryOrder(null) }}
                 className="flex items-center gap-1.5 px-4 py-2 bg-[#f4991a] hover:bg-orange-500 text-white text-xs font-bold rounded-lg"
               >
                 <Phone size={12} /> Call again
               </button>
+              ) : <span />}
               <button
                 onClick={() => setHistoryOrder(null)}
                 className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-xs font-bold rounded-lg"

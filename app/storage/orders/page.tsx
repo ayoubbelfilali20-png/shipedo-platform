@@ -194,6 +194,7 @@ export default function StorageOrdersPage() {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        actor: 'storage',
         orderId,
         newStatus,
         deliveryTracking,
@@ -204,6 +205,7 @@ export default function StorageOrdersPage() {
     if (result.ok && result.patch) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result.patch } : o))
     }
+    else if (result.error) alert(result.error)
     setProcessing(null)
   }
 
@@ -214,12 +216,13 @@ export default function StorageOrdersPage() {
     const res = await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, newStatus: 'returned' }),
+      body: JSON.stringify({ actor: 'storage', orderId, newStatus: 'returned' }),
     })
     const result = await res.json()
     if (result.ok && result.patch) {
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result.patch } : o))
     }
+    else if (result.error) alert(result.error)
     setProcessing(null)
   }
 
@@ -346,7 +349,7 @@ export default function StorageOrdersPage() {
                     <button disabled={processing === order.id} onClick={() => changeStatus(order.id, 'shipped_to_agent')}
                       className="px-2.5 py-1.5 bg-purple-500 hover:bg-purple-600 disabled:opacity-50 text-white text-[10px] font-bold rounded-lg">Send to Agent</button>
                   )}
-                  {(order.status === 'shipped_to_agent' || order.status === 'shipped') && (
+                  {order.status === 'shipped' && (
                     <button disabled={processing === order.id} onClick={() => returnToStock(order.id)}
                       className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-[10px] font-bold rounded-lg">
                       <RotateCcw size={10} className="inline mr-1" />Return to Stock

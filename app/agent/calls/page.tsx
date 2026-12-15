@@ -376,7 +376,7 @@ export default function AgentCallsPage() {
     await fetch('/api/orders/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: order.id, newStatus }),
+      body: JSON.stringify({ actor: 'agent', orderId: order.id, newStatus }),
     })
 
     // Additional fields that the status API doesn't handle
