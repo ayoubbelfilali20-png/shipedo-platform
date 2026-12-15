@@ -3,9 +3,11 @@
 import { useState, useRef, useEffect } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { COUNTRIES, type CountryCode } from '@/lib/countries'
+import { useCountry } from '@/lib/CountryContext'
 
 export default function SellerCountrySwitcher() {
   const [open, setOpen] = useState(false)
+  const { setCountry } = useCountry()
   const [current, setCurrent] = useState<CountryCode>('KE')
   const [available, setAvailable] = useState<CountryCode[]>(['KE'])
   const ref = useRef<HTMLDivElement>(null)
@@ -31,13 +33,10 @@ export default function SellerCountrySwitcher() {
   }, [])
 
   const switchCountry = (code: CountryCode) => {
-    try {
-      const u = JSON.parse(localStorage.getItem('shipedo_seller') || '{}')
-      u.country = code
-      localStorage.setItem('shipedo_seller', JSON.stringify(u))
-    } catch {}
     setOpen(false)
-    window.location.reload()
+    if (code === current) return
+    setCurrent(code)
+    setCountry(code)
   }
 
   const c = COUNTRIES[current]
