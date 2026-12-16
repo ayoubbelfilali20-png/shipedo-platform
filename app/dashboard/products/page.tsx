@@ -1,4 +1,5 @@
 'use client'
+import ProductThumb from '@/components/ProductThumb'
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -321,11 +322,16 @@ export default function ProductsPage() {
                     return (
                       <tr key={product.id} className={`border-b border-gray-50 ${dirty ? 'bg-orange-50/50' : ''}`}>
                         <td className="px-4 py-2">
-                          <p className="font-bold text-[#1a1c3a] truncate max-w-[220px]">{product.name}</p>
-                          <p className="text-[10px] text-gray-400">{product.sku}</p>
-                          {product.inCountry === false && (
-                            <p className="text-[10px] font-semibold text-amber-600">Not in this country yet — saving stock adds it</p>
-                          )}
+                          <div className="flex items-center gap-2.5">
+                            <ProductThumb src={product.image_url} alt={product.name} className="w-10 h-10" iconSize={14} />
+                            <div className="min-w-0">
+                              <p className="font-bold text-[#1a1c3a] truncate max-w-[220px]">{product.name}</p>
+                              <p className="text-[10px] text-gray-400">{product.sku}</p>
+                              {product.inCountry === false && (
+                                <p className="text-[10px] font-semibold text-amber-600">Not in this country yet — saving stock adds it</p>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-3 py-2 text-gray-500 truncate max-w-[140px]">{product.sellerName}</td>
                         <td className="px-3 py-2 text-center">
@@ -379,9 +385,7 @@ export default function ProductsPage() {
                 >
                   {/* Header */}
                   <div className="flex items-start justify-between mb-3">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-50 to-blue-50 border border-gray-100 flex items-center justify-center flex-shrink-0">
-                      <Package size={20} className="text-gray-400" />
-                    </div>
+                    <ProductThumb src={product.image_url} alt={product.name} className="w-20 h-20 rounded-xl" iconSize={24} />
                     <StatusBadge status={product.status as ProductStatus} />
                   </div>
 

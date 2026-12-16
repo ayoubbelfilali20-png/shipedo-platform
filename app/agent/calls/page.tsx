@@ -1,4 +1,5 @@
 'use client'
+import ProductThumb from '@/components/ProductThumb'
 
 import { useEffect, useState, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -232,7 +233,17 @@ export default function AgentCallsPage() {
     setEditingItems(false)
     setItemsChanged(false)
 
-    // Load seller products for adding + enrich item images
+    // Show every item's product picture (looked up by product id, any seller)
+    const itemPids = [...new Set(items.map((it: any) => it.product_id).filter(Boolean))]
+    if (itemPids.length) {
+      supabase.from('products').select('id, image_url').in('id', itemPids).then(({ data }) => {
+        const imgMap = new Map((data || []).filter((p: any) => p.image_url).map((p: any) => [p.id, p.image_url]))
+        if (imgMap.size) setEditItems(prev => prev.map(it => it.product_id && imgMap.has(it.product_id)
+          ? { ...it, image_url: imgMap.get(it.product_id) } : it))
+      })
+    }
+
+    // Load seller products for adding
     if (order.seller_id) {
       supabase.from('products').select('id, name, sku, selling_price, stock, image_url')
         .eq('seller_id', order.seller_id).eq('status', 'active')
@@ -241,10 +252,6 @@ export default function AgentCallsPage() {
           // Only products the seller has in this order's country can be added
           const map = await productCountries(prods.map((p: any) => p.id))
           setSellerProducts(prods.filter((p: any) => isInCountry(map, p.id, (order as any).country || 'KE')))
-          // Enrich items missing image_url
-          const imgMap = new Map(prods.map((p: any) => [p.id, p.image_url]))
-          setEditItems(prev => prev.map(it => it.product_id && !it.image_url && imgMap.has(it.product_id)
-            ? { ...it, image_url: imgMap.get(it.product_id) } : it))
         })
     } else {
       setSellerProducts([])
@@ -833,9 +840,7 @@ export default function AgentCallsPage() {
                     <div className="space-y-1.5">
                       {editItems.map((it: any, idx: number) => (
                         <div key={it._id || idx} className="flex items-center gap-2.5 bg-white rounded-lg p-2.5 border border-gray-100">
-                          <div className="w-10 h-10 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                            {it.image_url ? <img src={it.image_url} alt={it.name} className="w-full h-full object-cover" /> : <Package size={16} className="text-gray-300" />}
-                          </div>
+                          <ProductThumb src={it.image_url} alt={it.name} className="w-16 h-16" />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-bold text-[#1a1c3a] truncate">{it.name || 'Item'}</p>
                             <div className="flex items-center gap-2 mt-0.5">
@@ -857,6 +862,7 @@ export default function AgentCallsPage() {
                     <div className="space-y-1.5">
                       {editItems.map((it: any, idx: number) => (
                         <div key={it._id || idx} className="flex items-center gap-2 bg-white rounded-lg p-2.5 border border-orange-200">
+                          <ProductThumb src={it.image_url} alt={it.name} className="w-12 h-12" />
                           <div className="flex-1 min-w-0">
                             {it.product_id ? (
                               <p className="text-xs font-bold text-[#1a1c3a] truncate">{it.name}</p>
