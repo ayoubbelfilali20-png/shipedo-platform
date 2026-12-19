@@ -96,6 +96,19 @@ export default function SellerNewProductPage() {
       }
     }
 
+    // Upload the picture to storage; only its URL is saved on the product
+    let imageUrl: string | null = null
+    if (imageData) {
+      try {
+        const up = await fetch('/api/product-image', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dataUrl: imageData }),
+        }).then(r => r.json())
+        if (!up.ok) { alert(up.error || 'Image upload failed'); setSaving(false); return }
+        imageUrl = up.url
+      } catch { alert('Image upload failed'); setSaving(false); return }
+    }
+
     const { error } = await supabase.from('products').insert({
       name,
       sku,
@@ -104,7 +117,7 @@ export default function SellerNewProductPage() {
       code: code || null,
       variant_code: variantCode || null,
       product_video_link: videoLink || null,
-      image_url: imageData,
+      image_url: imageUrl,
       status: 'active',
       seller_id: sellerId,
     })

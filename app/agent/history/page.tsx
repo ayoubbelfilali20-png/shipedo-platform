@@ -303,7 +303,7 @@ export default function AgentHistoryPage() {
   const saveItems = async () => {
     if (!editItemsId) return
     setSavingItems(true)
-    const cleanItems = editItems.map(({ _id, ...rest }: any) => rest)
+    const cleanItems = editItems.map(({ _id, image_url, ...rest }: any) => rest)
     await supabase.from('orders').update({ items: cleanItems, total_amount: editItemsTotal }).eq('id', editItemsId)
     setOrders(prev => prev.map(o => o.id === editItemsId ? { ...o, items: cleanItems, total_amount: editItemsTotal } : o))
     setItemsChanged(false); setSavingItems(false); setEditItemsId(null)

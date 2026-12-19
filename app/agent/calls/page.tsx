@@ -317,7 +317,7 @@ export default function AgentCallsPage() {
   const saveItems = async () => {
     if (!order) return
     setSavingItems(true)
-    const cleanItems = editItems.map(({ _id, ...rest }: any) => rest)
+    const cleanItems = editItems.map(({ _id, image_url, ...rest }: any) => rest)
     await supabase.from('orders').update({ items: cleanItems, total_amount: editItemsTotal }).eq('id', order.id)
     setOrders(prev => prev.map(o => o.id === order.id ? { ...o, items: cleanItems, total_amount: editItemsTotal } : o))
     setItemsChanged(false)
@@ -364,7 +364,7 @@ export default function AgentCallsPage() {
     }
 
     const nowIso = new Date().toISOString()
-    const cleanItems = editItems.map(({ _id, ...rest }: any) => rest)
+    const cleanItems = editItems.map(({ _id, image_url, ...rest }: any) => rest)
 
     let newStatus = 'pending'
     if (action === 'confirmed') newStatus = 'confirmed'
@@ -1183,10 +1183,10 @@ export default function AgentCallsPage() {
                   {waSendError}
                 </div>
               )}
-              {order.items && Array.isArray(order.items) && order.items.some((it: any) => it.image_url) && (
+              {editItems.some((it: any) => it.image_url) && (
                 <div className="px-3 py-2 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto">
                   <span className="text-[9px] text-gray-400 flex-shrink-0">Send image:</span>
-                  {order.items.filter((it: any) => it.image_url).map((it: any, i: number) => (
+                  {editItems.filter((it: any) => it.image_url).map((it: any, i: number) => (
                     <button key={i} onClick={() => sendWaImage(it.image_url, it.name || '')}
                       disabled={waSending}
                       className="flex-shrink-0 w-8 h-8 rounded border border-gray-200 overflow-hidden hover:border-emerald-400 disabled:opacity-40"
